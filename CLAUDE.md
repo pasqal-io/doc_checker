@@ -96,4 +96,4 @@ Tests use `tmp_path` fixtures in `conftest.py` (`tmp_docs`, `sample_markdown`, `
 - line-length: 90 (black/ruff)
 - mypy: strict (excludes tests/, ignores ollama/openai imports)
 - pre-commit: black, ruff (--fix), mypy, trailing-whitespace, end-of-file-fixer
-- Python >=3.9
+- Python >=3.11

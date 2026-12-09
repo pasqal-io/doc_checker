@@ -2,7 +2,7 @@
 
 Check documentation drift: broken links, undocumented APIs, invalid references.
 
-**Requires:** Python >=3.9, mkdocs project with `mkdocs.yml` containing a `nav:` section and `docs/` directory. Works with [mkdocstrings](https://mkdocstrings.github.io/) `::: module.Class` syntax for API documentation.
+**Requires:** Python >=3.11, mkdocs project with `mkdocs.yml` containing a `nav:` section and `docs/` directory. Works with [mkdocstrings](https://mkdocstrings.github.io/) `::: module.Class` syntax for API documentation.
 
 ## Features
 
