@@ -6,6 +6,7 @@ import enum
 import importlib
 import inspect
 import pkgutil
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -174,6 +175,25 @@ class CodeAnalyzer:
             print(f"Warning: Could not extract signature for {name}: {e}")
         return None
 
+    @staticmethod
+    def _signature(obj: Any) -> inspect.Signature:
+        """inspect.signature that tolerates unresolvable annotation names.
+
+        Python 3.14 evaluates annotations lazily, so a name imported only under
+        ``TYPE_CHECKING`` raises NameError here. Fall back to the annotations
+        as source strings instead of losing the whole API.
+        """
+        try:
+            return inspect.signature(obj)
+        except NameError:
+            if sys.version_info >= (3, 14):
+                import annotationlib
+
+                return inspect.signature(
+                    obj, annotation_format=annotationlib.Format.STRING
+                )
+            raise
+
     def _extract_class_signature(
         self, name: str, cls: type, module_name: str
     ) -> SignatureInfo:
@@ -199,7 +219,7 @@ class CodeAnalyzer:
         # module, qualname, ...) — not real user-facing params. Drop those.
         is_enum = issubclass(cls, enum.Enum)
         try:
-            sig = inspect.signature(cls)
+            sig = self._signature(cls)
             visible = [
                 p
                 for p in sig.parameters.values()
@@ -240,7 +260,7 @@ class CodeAnalyzer:
         return_ann = None
         signature: str | None = None
         try:
-            sig = inspect.signature(func)
+            sig = self._signature(func)
             params = [
                 self._format_param(p)
                 for p in sig.parameters.values()

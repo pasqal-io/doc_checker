@@ -340,6 +340,34 @@ def _private_func():
         assert "public_func" in names
         assert "_private_func" not in names
 
+    @pytest.mark.skipif(
+        sys.version_info < (3, 14),
+        reason="unquoted TYPE_CHECKING-only annotations need lazy annotations (3.14+)",
+    )
+    def test_type_checking_only_annotations(self, tmp_path: Path):
+        """APIs annotated with TYPE_CHECKING-only names are still discovered."""
+        (tmp_path / "lazy_ann_mod.py").write_text(
+            "from typing import TYPE_CHECKING\n\n"
+            "if TYPE_CHECKING:\n"
+            "    from decimal import Decimal\n\n\n"
+            "def convert(x: Decimal, scale: int = 2) -> Decimal:\n"
+            '    """Convert."""\n'
+            "    return x\n\n\n"
+            "class Wallet:\n"
+            '    """Wallet."""\n\n'
+            "    def __init__(self, amount: Decimal):\n"
+            "        self.amount = amount\n"
+        )
+
+        sys.path.insert(0, str(tmp_path))
+        analyzer = CodeAnalyzer(tmp_path)
+        apis = {api.name: api for api in analyzer.get_public_apis("lazy_ann_mod")}
+
+        assert set(apis) == {"convert", "Wallet"}
+        assert apis["convert"].parameters == ["x: Decimal", "scale: int = 2"]
+        assert apis["convert"].return_annotation == "Decimal"
+        assert apis["Wallet"].parameters == ["amount: Decimal"]
+
     def test_module_with_syntax_error(self, tmp_path: Path):
         """Module with syntax error returns empty list, no crash."""
         module_dir = tmp_path / "syntax_err_mod"
