@@ -313,7 +313,7 @@ class YamlParser:
         broken = []
         for path in self._collect_nav_paths(nav):
             if not (self.docs_path / path).exists():
-                broken.append({"path": path, "location": "mkdocs.yml"})
+                broken.append({"path": path, "location": self.mkdocs_path.name})
         return broken
 
     def _load_nav(self) -> list[Any] | None:

@@ -2,7 +2,7 @@
 
 Check documentation drift: broken links, undocumented APIs, invalid references.
 
-**Requires:** Python >=3.11, mkdocs project with `mkdocs.yml` containing a `nav:` section and `docs/` directory. Works with [mkdocstrings](https://mkdocstrings.github.io/) `::: module.Class` syntax for API documentation.
+**Requires:** Python >=3.11, mkdocs (or ProperDocs) project with `mkdocs.yml` or `properdocs.yml` containing a `nav:` section and `docs/` directory. Works with [mkdocstrings](https://mkdocstrings.github.io/) `::: module.Class` syntax for API documentation.
 
 ## Features
 
@@ -12,7 +12,7 @@ Check documentation drift: broken links, undocumented APIs, invalid references.
 - **Local Links**: Validate file paths in markdown/notebooks and Python docstrings
 - **Docstring Links**: Validate links embedded in Python docstrings
 - **Parameter Docs**: Check function parameters mentioned in docstrings
-- **mkdocs.yml Validation**: Verify nav paths exist
+- **Nav Validation**: Verify `mkdocs.yml` / `properdocs.yml` nav paths exist (warns when neither file is found)
 - **LLM Quality Checks**: Evaluate docstring quality — English, completeness, and code alignment. The model is shown the signature, docstring, and a short source excerpt, and flags code/docstring contradictions and mismatched or undocumented parameters. Reports only `critical` issues by default (see below)
 
 ## Installation

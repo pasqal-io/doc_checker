@@ -55,3 +55,7 @@ VALID_EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 # Default parallel LLM calls per module (--quality-jobs). Single source for the
 # CLI, check_all, LLMQualityChecker and QualityChecker.
 DEFAULT_QUALITY_JOBS = 5
+
+# Docs config files looked up in the project root, in this order
+# (properdocs.yml: the ProperDocs fork of MkDocs).
+CONFIG_FILES = ("mkdocs.yml", "properdocs.yml")

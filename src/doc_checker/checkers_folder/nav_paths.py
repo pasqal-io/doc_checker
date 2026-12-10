@@ -24,4 +24,6 @@ class NavPathsChecker(DocArtifactChecker):
     def validate(self, path: str, report: DriftReport) -> None:
         """Append missing nav path to report.broken_mkdocs_paths."""
         if not (self.yaml_parser.docs_path / path).exists():
-            report.broken_mkdocs_paths.append({"path": path, "location": "mkdocs.yml"})
+            report.broken_mkdocs_paths.append(
+                {"path": path, "location": self.yaml_parser.mkdocs_path.name}
+            )
