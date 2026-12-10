@@ -57,7 +57,7 @@ def format_report(report: DriftReport) -> str:
         lines.append("")
 
     if report.broken_mkdocs_paths:
-        lines.append(f"Broken mkdocs.yml paths ({len(report.broken_mkdocs_paths)}):")
+        lines.append(f"Broken nav paths ({len(report.broken_mkdocs_paths)}):")
         for mkdocs_path in report.broken_mkdocs_paths:
             path = mkdocs_path.get("path", "unknown")
             location = mkdocs_path.get("location", "mkdocs.yml")
