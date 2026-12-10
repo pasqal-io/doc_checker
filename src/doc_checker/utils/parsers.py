@@ -171,7 +171,8 @@ class MarkdownParser:
             content: Full text content of the markdown file.
             md_file: Path to the source file (for location tracking).
         """
-        for line_num, line in enumerate(content.split("\n"), 1):
+        lines = content.split("\n")
+        for line_num, line in enumerate(lines, 1):
             # mkdocstrings refs
             match = self.MKDOCSTRINGS_PATTERN.match(line.strip())
             if match:
@@ -180,6 +181,7 @@ class MarkdownParser:
                         reference=match.group(1),
                         file_path=md_file,
                         line_number=line_num,
+                        options=self._block_options(line, lines[line_num:]),
                     )
                 )
             # External links
@@ -196,6 +198,37 @@ class MarkdownParser:
                             line_number=line_num,
                         )
                     )
+
+    @staticmethod
+    def _block_options(block_line: str, following: list[str]) -> dict[str, Any]:
+        """Parse the `options:` mapping of a mkdocstrings block.
+
+        The block's YAML body is the run of lines after the `:::` line that are
+        blank or indented deeper than it.
+
+        Args:
+            block_line: The `::: identifier` line.
+            following: The lines after it, up to the end of the file.
+
+        Returns:
+            The options mapping, empty if absent or not valid YAML.
+        """
+        indent = len(block_line) - len(block_line.lstrip())
+        body: list[str] = []
+        for line in following:
+            if line.strip() and len(line) - len(line.lstrip()) <= indent:
+                break
+            body.append(line)
+        if not any(line.strip() for line in body):
+            return {}
+        try:
+            import yaml
+
+            config = yaml.safe_load("\n".join(body))
+        except Exception:
+            return {}
+        options = config.get("options") if isinstance(config, dict) else None
+        return options if isinstance(options, dict) else {}
 
     def _extract_external_links_to_cache(
         self, text: str, file_path: Path, line_num: int

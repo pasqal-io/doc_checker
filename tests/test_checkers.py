@@ -1022,3 +1022,105 @@ class TestHelperMethods:
         assert "value" in ENUM_IGNORE_PARAMS
         assert "values" in ENUM_IGNORE_PARAMS
         assert "value" not in IGNORE_PARAMS
+
+
+MODULE_BLOCK_PKG = '''
+"""Package documented with one module-level block."""
+
+from {name}.types import Documented, NoDocstring, SomeType, helper
+
+{all_line}
+
+
+def local_function() -> None:
+    """Defined in the package itself."""
+'''
+
+MODULE_BLOCK_TYPES = '''
+"""Types."""
+
+
+class Documented:
+    """Has a docstring."""
+
+
+class SomeType:
+    """Name ends in Type."""
+
+
+class NoDocstring:
+    pass
+
+
+def helper() -> None:
+    """A helper."""
+'''
+
+
+def _module_block_missing(tmp_path: Path, name: str, block: str, all_: bool = True):
+    """Build package `name` (unique per test: sys.modules caches) and run coverage."""
+    pkg = tmp_path / name
+    (pkg / "types").mkdir(parents=True)
+    exported = ["Documented", "NoDocstring", "SomeType", "helper", "local_function"]
+    all_line = f"__all__ = {exported!r}" if all_ else ""
+    (pkg / "__init__.py").write_text(
+        MODULE_BLOCK_PKG.format(name=name, all_line=all_line)
+    )
+    (pkg / "types" / "__init__.py").write_text(MODULE_BLOCK_TYPES)
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "api.md").write_text(block.format(name=name))
+    (tmp_path / "mkdocs.yml").write_text("nav:\n  - API: api.md\n")
+    sys.path.insert(0, str(tmp_path))
+    report = DriftDetector(tmp_path, modules=[name]).check_all()
+    return {entry.removeprefix(f"{name}.") for entry in report.missing_in_docs}
+
+
+class TestModuleLevelBlocks:
+    """A ::: block on a module documents that module's public members (#24)."""
+
+    def test_module_block_covers_members_and_reexport_paths(self, tmp_path: Path):
+        missing = _module_block_missing(tmp_path, "blk_plain", "::: {name}\n")
+
+        # no docstring -> mkdocstrings renders nothing for it
+        assert missing == {"NoDocstring", "types.NoDocstring"}
+
+    def test_members_false_covers_nothing(self, tmp_path: Path):
+        block = "::: {name}\n    options:\n      members: false\n"
+        missing = _module_block_missing(tmp_path, "blk_off", block)
+
+        assert {"Documented", "helper", "local_function"} <= missing
+
+    def test_explicit_members_list(self, tmp_path: Path):
+        block = "::: {name}\n    options:\n      members:\n        - helper\n"
+        missing = _module_block_missing(tmp_path, "blk_list", block)
+
+        assert "helper" not in missing
+        assert {"Documented", "local_function"} <= missing
+
+    def test_filters_exclude_members(self, tmp_path: Path):
+        block = '::: {name}\n    options:\n      filters:\n        - "!Type$"\n'
+        missing = _module_block_missing(tmp_path, "blk_filter", block)
+
+        assert "SomeType" in missing
+        assert "Documented" not in missing
+
+    def test_without_all_imported_members_are_not_covered(self, tmp_path: Path):
+        missing = _module_block_missing(tmp_path, "blk_noall", "::: {name}\n", False)
+
+        # mkdocstrings does not render imported names unless __all__ lists them
+        assert "local_function" not in missing
+        assert "Documented" in missing
+
+    def test_block_on_module_alias(self, tmp_path: Path):
+        # `pkg.types` reached through the attribute path, plus a block below it
+        block = "::: {name}.types\n\nSome prose.\n"
+        missing = _module_block_missing(tmp_path, "blk_alias", block)
+
+        assert "types.Documented" not in missing
+        assert "local_function" in missing
+
+    def test_explicit_reference_still_works(self, tmp_path: Path):
+        missing = _module_block_missing(tmp_path, "blk_explicit", "::: {name}.helper\n")
+
+        assert "helper" not in missing
+        assert "Documented" in missing

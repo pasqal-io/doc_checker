@@ -1,12 +1,36 @@
 from __future__ import annotations
 
 import importlib
-from typing import Iterator
+from typing import Any, Iterator
 
 from doc_checker.models import DocReference, DriftReport
 from doc_checker.utils.parsers import MarkdownParser
 
 from .base import DocArtifactChecker
+
+
+def resolve_reference(reference: str) -> Any:
+    """Return the Python object a dotted reference points at.
+
+    Tries progressively shorter module prefixes (a.b.c → a.b → a) then
+    getattr for remaining parts, so aliases of re-exported modules resolve.
+
+    Args:
+        reference: Dotted path like "pkg.module.Class.method".
+
+    Raises:
+        ImportError: No prefix/attribute combination resolves.
+    """
+    parts = reference.split(".")
+    for i in range(len(parts), 0, -1):
+        try:
+            obj: Any = importlib.import_module(".".join(parts[:i]))
+            for attr in parts[i:]:
+                obj = getattr(obj, attr)
+            return obj
+        except (ImportError, AttributeError):
+            continue
+    raise ImportError(f"cannot resolve {reference!r}")
 
 
 class ReferencesChecker(DocArtifactChecker):
@@ -38,13 +62,8 @@ class ReferencesChecker(DocArtifactChecker):
         Returns:
             True if reference can be imported and resolved.
         """
-        parts = reference.split(".")
-        for i in range(len(parts), 0, -1):
-            try:
-                mod = importlib.import_module(".".join(parts[:i]))
-                for attr in parts[i:]:
-                    mod = getattr(mod, attr)
-                return True
-            except (ImportError, AttributeError):
-                continue
-        return False
+        try:
+            resolve_reference(reference)
+        except ImportError:
+            return False
+        return True

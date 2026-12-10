@@ -6,7 +6,7 @@ Check documentation drift: broken links, undocumented APIs, invalid references.
 
 ## Features
 
-- **API Coverage**: Ensure all public APIs have mkdocstrings references (recursive submodule discovery)
+- **API Coverage**: Ensure all public APIs have mkdocstrings references (recursive submodule discovery). An API is covered by its own `::: pkg.module.Name` line or by a block on its module (`::: pkg.module`), which mkdocstrings expands to the module's members; the block's `members` and `filters` options are honoured, and members without a docstring are not counted (mkdocstrings does not render them by default)
 - **Reference Validation**: Check `::: module.Class` references resolve to valid Python objects
 - **Link Checking**: Verify external HTTP links (async)
 - **Local Links**: Validate file paths in markdown/notebooks and Python docstrings

@@ -251,3 +251,33 @@ class TestParserEdgeCases:
 
         assert len(refs) == 1
         assert refs[0].reference == "my_module.MyClass"
+
+
+class TestBlockOptions:
+    """Options of a mkdocstrings ::: block."""
+
+    def _refs(self, tmp_docs: Path, text: str):
+        (tmp_docs / "opts.md").write_text(text)
+        return MarkdownParser(tmp_docs).find_mkdocstrings_refs()
+
+    def test_options_parsed_per_block(self, tmp_docs: Path):
+        refs = self._refs(
+            tmp_docs,
+            "::: pkg.a\n    options:\n      members: false\n\n"
+            "Prose ends the block.\n\n"
+            "::: pkg.b\n",
+        )
+
+        by_ref = {r.reference: r.options for r in refs if r.reference.startswith("pkg.")}
+        assert by_ref == {"pkg.a": {"members": False}, "pkg.b": {}}
+
+    def test_indented_block_and_invalid_yaml(self, tmp_docs: Path):
+        refs = self._refs(
+            tmp_docs,
+            '    ::: pkg.c\n        options:\n          filters: ["!^_"]\n'
+            "    not part of the block\n"
+            "::: pkg.d\n    options: [unclosed\n",
+        )
+
+        by_ref = {r.reference: r.options for r in refs if r.reference.startswith("pkg.")}
+        assert by_ref == {"pkg.c": {"filters": ["!^_"]}, "pkg.d": {}}
