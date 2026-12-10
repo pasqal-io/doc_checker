@@ -59,3 +59,7 @@ DEFAULT_QUALITY_JOBS = 5
 # Docs config files looked up in the project root, in this order. Same names and
 # order as ProperDocs (the MkDocs fork), which prefers its own file over mkdocs.yml.
 CONFIG_FILES = ("properdocs.yml", "properdocs.yaml", "mkdocs.yml", "mkdocs.yaml")
+
+# Tail of the warnings emitted when the nav cannot be read (no config file, or
+# an unparseable one): names every check that silently depends on the nav.
+NAV_SKIPPED = "nav checks skipped (nav paths, .py links listed in nav)"

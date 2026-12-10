@@ -22,6 +22,7 @@ from doc_checker.constants import (
     CONFIG_FILES,
     DEFAULT_MODELS,
     DEFAULT_QUALITY_JOBS,
+    NAV_SKIPPED,
     SEVERITY_RANK,
     VALID_EFFORTS,
 )
@@ -135,7 +136,7 @@ class DriftDetector:
         """Run all enabled checks and return a DriftReport.
 
         Basic checks (unless skip_basic_checks): API coverage, broken refs,
-        param docs, local links, mkdocs nav paths. Optional: external link
+        param docs, local links, nav paths. Optional: external link
         validation, LLM-based docstring quality.
 
         Args:
@@ -180,7 +181,7 @@ class DriftDetector:
             if not self.yaml_parser.mkdocs_path.exists():
                 report.warnings.append(
                     f"none of {', '.join(CONFIG_FILES)} found in {self.root_path}; "
-                    "nav checks skipped"
+                    f"{NAV_SKIPPED}"
                 )
             checkers += [
                 ApiCoverageChecker(

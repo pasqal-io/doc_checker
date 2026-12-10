@@ -319,6 +319,41 @@ class TestDriftDetector:
         report = detector.check_all(skip_basic_checks=True)
         assert not any("nav checks skipped" in w for w in report.warnings)
 
+    def test_unparseable_config_warns(self, test_project: Path, capsys):
+        (test_project / "mkdocs.yml").write_text("nav: [unclosed\n")
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert any(
+            "could not parse mkdocs.yml" in w and "nav checks skipped" in w
+            for w in report.warnings
+        )
+        assert capsys.readouterr().out == ""  # stdout may carry --json
+
+    def test_custom_yaml_tags_do_not_skip_nav(self, test_project: Path):
+        (test_project / "mkdocs.yml").write_text(
+            "site_url: !ENV [SITE_URL, 'x']\n"
+            "markdown_extensions:\n"
+            "  - pymdownx.emoji:\n"
+            "      emoji_index: !!python/name:material.extensions.emoji.twemoji\n"
+            "nav:\n  - Missing: missing.md\n"
+        )
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert report.broken_mkdocs_paths == [
+            {"path": "missing.md", "location": "mkdocs.yml"}
+        ]
+        assert not any("could not parse" in w for w in report.warnings)
+
+    def test_empty_config_is_not_an_error(self, test_project: Path):
+        (test_project / "mkdocs.yml").write_text("")
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert report.broken_mkdocs_paths == []
+        assert not any("could not parse" in w for w in report.warnings)
+
     def test_ignore_pulser_reexports(self, test_project: Path):
         # Create module with Pulser re-export
         module_dir = test_project / "test_pulser"

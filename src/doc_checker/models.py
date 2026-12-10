@@ -186,7 +186,7 @@ class DriftReport:
             url, status, location, text.
         broken_local_links: File paths that don't exist. Each dict has keys:
             path, location, text, reason (optional).
-        broken_mkdocs_paths: Nav entries in mkdocs.yml pointing to missing files.
+        broken_mkdocs_paths: Nav entries in the docs config pointing to missing files.
             Each dict has keys: path, location.
         undocumented_params: Functions with params not mentioned in docstring.
             Each dict has keys: name, params.

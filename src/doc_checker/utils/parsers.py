@@ -274,7 +274,8 @@ class YamlParser:
     checking that referenced documentation files exist.
 
     Attributes:
-        mkdocs_path: Path to mkdocs.yml config file.
+        mkdocs_path: Path to the config file (mkdocs.yml, properdocs.yml, ...).
+        load_error: Parse error of the last load, None if it succeeded.
         docs_path: Root directory where documentation files should exist.
     """
 
@@ -287,6 +288,7 @@ class YamlParser:
         """
         self.mkdocs_path = mkdocs_path
         self.docs_path = docs_path
+        self.load_error: str | None = None
 
     def get_nav_files(self) -> set[str] | None:
         """Extract all file paths referenced in nav section.
@@ -317,20 +319,29 @@ class YamlParser:
         return broken
 
     def _load_nav(self) -> list[Any] | None:
-        """Load nav section from mkdocs.yml.
+        """Load nav section from the config file.
+
+        Custom YAML tags (``!ENV``, ``!!python/name:...``) are loaded as None:
+        only the nav is needed, and plain safe_load rejects them.
 
         Returns:
-            Nav list if found, None if file missing/no nav/parse error.
+            Nav list if found, None if file missing/no nav/parse error. A parse
+            error is stored in ``load_error`` (None after a successful load).
         """
+        self.load_error = None
         if not self.mkdocs_path.exists():
             return None
         try:
             import yaml
 
-            config = yaml.safe_load(self.mkdocs_path.read_text())
+            class Loader(yaml.SafeLoader):
+                pass
+
+            Loader.add_multi_constructor("", lambda loader, suffix, node: None)
+            config = yaml.load(self.mkdocs_path.read_text(), Loader=Loader) or {}
             return cast(Optional[list[Any]], config.get("nav"))
         except Exception as e:
-            print(f"Warning: Could not parse {self.mkdocs_path}: {e}")
+            self.load_error = " ".join(str(e).split())
             return None
 
     def _collect_nav_paths(self, nav_item: Any) -> list[str]:
