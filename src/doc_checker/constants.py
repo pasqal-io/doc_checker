@@ -56,6 +56,6 @@ VALID_EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 # CLI, check_all, LLMQualityChecker and QualityChecker.
 DEFAULT_QUALITY_JOBS = 5
 
-# Docs config files looked up in the project root, in this order
-# (properdocs.yml: the ProperDocs fork of MkDocs).
-CONFIG_FILES = ("mkdocs.yml", "properdocs.yml")
+# Docs config files looked up in the project root, in this order. Same names and
+# order as ProperDocs (the MkDocs fork), which prefers its own file over mkdocs.yml.
+CONFIG_FILES = ("properdocs.yml", "properdocs.yaml", "mkdocs.yml", "mkdocs.yaml")

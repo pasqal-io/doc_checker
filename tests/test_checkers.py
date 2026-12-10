@@ -291,12 +291,22 @@ class TestDriftDetector:
         ]
         assert not any("nav checks skipped" in w for w in report.warnings)
 
-    def test_mkdocs_yml_wins_over_properdocs_yml(self, test_project: Path):
+    def test_properdocs_yml_wins_over_mkdocs_yml(self, test_project: Path):
+        # same precedence as ProperDocs itself
         (test_project / "properdocs.yml").write_text("nav:\n  - Missing: missing.md\n")
 
         report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
 
-        assert report.broken_mkdocs_paths == []
+        assert report.broken_mkdocs_paths == [
+            {"path": "missing.md", "location": "properdocs.yml"}
+        ]
+
+    def test_yaml_extension_found(self, test_project: Path):
+        (test_project / "mkdocs.yml").rename(test_project / "mkdocs.yaml")
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert not any("nav checks skipped" in w for w in report.warnings)
 
     def test_missing_config_warns(self, test_project: Path):
         (test_project / "mkdocs.yml").unlink()
