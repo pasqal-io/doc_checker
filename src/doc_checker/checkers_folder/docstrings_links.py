@@ -43,7 +43,8 @@ class DocstringsLinksChecker(ApiChecker):
         if not api.docstring:
             return
         fqn = f"{api.module}.{api.name}"
-        base = self.refs.get(fqn, self.docs)
+        # own ::: line, else the page of a block on its module, else docs root
+        base = self.refs.get(fqn) or self.refs.get(api.module, self.docs)
         for link in self.md_parser.parse_local_links_in_text(api.docstring, base):
             link_path = link.path.split("#")[0]
             if not self._resolve_ds_link(link_path, base, self.docs):

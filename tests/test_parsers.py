@@ -281,3 +281,19 @@ class TestBlockOptions:
 
         by_ref = {r.reference: r.options for r in refs if r.reference.startswith("pkg.")}
         assert by_ref == {"pkg.c": {"filters": ["!^_"]}, "pkg.d": {}}
+
+    def test_body_ends_at_blank_line(self, tmp_docs: Path):
+        refs = self._refs(
+            tmp_docs,
+            "::: pkg.e\n    options:\n      members: false\n\n"
+            "    indented code sample: [not yaml\n\n"
+            "::: pkg.f\n\n    options:\n      members: false\n\n"
+            "::: pkg.g\n\n    an indented code sample\n",
+        )
+
+        by_ref = {r.reference: r.options for r in refs if r.reference.startswith("pkg.")}
+        assert by_ref == {
+            "pkg.e": {"members": False},
+            "pkg.f": {"members": False},  # options after a blank line
+            "pkg.g": {},
+        }

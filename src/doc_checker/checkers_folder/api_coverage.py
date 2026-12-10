@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import dataclasses
 import inspect
 import re
+from typing import Any
 
 from doc_checker.constants import PULSER_REEXPORTS
 from doc_checker.models import DocReference, DriftReport, SignatureInfo
@@ -36,21 +38,50 @@ def _is_api_documented(
     )
 
 
+# mkdocstrings-python default for the `filters` option: hide private names.
+DEFAULT_FILTERS = ["!^_[^_]"]
+
+
 def _keep_member(name: str, filters: list[str]) -> bool:
     """Apply mkdocstrings `filters` to a member name.
 
     Same rule as mkdocstrings-python: the last matching pattern decides, a
     leading "!" excludes; with no match the member is kept unless every
-    pattern is an include.
+    pattern is an include. An invalid regex is skipped.
     """
     keep: bool | None = None
     only_includes = True
     for pattern in filters:
         exclude = pattern.startswith("!")
+        try:
+            matched = re.search(pattern.removeprefix("!"), name)
+        except re.error:
+            continue
         only_includes = only_includes and not exclude
-        if re.search(pattern.removeprefix("!"), name):
+        if matched:
             keep = not exclude
     return (not only_includes) if keep is None else keep
+
+
+def _has_docstring(obj: Any) -> bool:
+    """Whether mkdocstrings finds a docstring on obj or, for a class, its members.
+
+    Reads the object's own `__doc__`: inspect.getdoc would inherit a base class
+    docstring that mkdocstrings does not show. A dataclass without a docstring
+    gets a generated `Name(field, ...)` one at runtime, which does not count.
+    """
+    doc = (getattr(obj, "__doc__", None) or "").strip()
+    if inspect.isclass(obj):
+        if dataclasses.is_dataclass(obj) and doc.startswith(f"{obj.__name__}("):
+            doc = ""
+        return bool(doc) or any(
+            _has_docstring(getattr(member, "__func__", member))
+            for member in vars(obj).values()
+            if inspect.isclass(member)
+            or inspect.isfunction(member)
+            or isinstance(member, (property, classmethod, staticmethod))
+        )
+    return bool(doc)
 
 
 class ApiCoverageChecker(ApiChecker):
@@ -72,24 +103,30 @@ class ApiCoverageChecker(ApiChecker):
         """Build documented-names lookup from mkdocstrings refs."""
         refs = self.md_parser.find_mkdocstrings_refs()
         self.documented = {ref.reference for ref in refs}
-        for doc_ref in refs:
-            self.documented.update(
-                f"{doc_ref.reference}.{name}" for name in self._rendered_members(doc_ref)
-            )
         self.doc_names: dict[str, set[str]] = {m: set() for m in self.modules}
         for ref in self.documented:
             parts = ref.split(".")
             if len(parts) >= 2 and parts[0] in self.doc_names:
                 self.doc_names[parts[0]].update([parts[-1], ref])
+        # Objects rendered through a block on their module, by identity
+        self.block_members: set[tuple[str, str]] = set()
+        for doc_ref in refs:
+            self.block_members |= self._rendered_members(doc_ref)
 
-    def _rendered_members(self, ref: DocReference) -> list[str]:
-        """Names of the public APIs a module-level ::: block renders.
+    def _rendered_members(self, ref: DocReference) -> set[tuple[str, str]]:
+        """Canonical keys of the public APIs a module-level ::: block renders.
 
         mkdocstrings expands a block pointing at a module to that module's
-        members, so they need no ::: line of their own. Follows its defaults:
-        only members with a docstring, and without `__all__` only the ones
-        defined in the module itself (imports are not rendered). Honours the
-        block's `members` (false / explicit list) and `filters` options.
+        members, so they need no ::: line of their own. Mirrors its selection:
+
+        - `members: false` / `[]`: nothing.
+        - `members: true` or an explicit list: those members, no further filter.
+        - otherwise: members with a docstring that pass `filters` (default
+          DEFAULT_FILTERS; `"public"` adds nothing here); without `__all__`,
+          names imported from elsewhere are not rendered.
+
+        Keys are `(defining_module, qualname)` so a re-export of a rendered
+        object is covered while an unrelated same-named object is not.
 
         ponytail: options set globally in the docs config (handler defaults such
         as show_if_no_docstring, members, filters) are not read; add when a
@@ -99,39 +136,46 @@ class ApiCoverageChecker(ApiChecker):
             ref: A ::: reference with its parsed block options.
 
         Returns:
-            Member names, empty if ref is not a module or renders no members.
+            Keys of the rendered members, empty if ref is not a module.
         """
         members = ref.options.get("members")
         if members is False or members == []:
-            return []
+            return set()
         try:
             module = resolve_reference(ref.reference)
         except ImportError:
-            return []
+            return set()
         if not inspect.ismodule(module):
-            return []
-        has_all = hasattr(module, "__all__")
-        names = [
-            api.name
-            for api in self.code_analyzer.get_public_apis(module.__name__)
-            if api.docstring
-            and (
-                has_all
-                or getattr(getattr(module, api.name), "__module__", None)
-                == module.__name__
-            )
-        ]
-        if isinstance(members, list):  # explicit list: filters do not apply
-            return [name for name in names if name in members]
-        filters = ref.options.get("filters")
-        if isinstance(filters, list):
-            patterns = [f for f in filters if isinstance(f, str)]
-            return [name for name in names if _keep_member(name, patterns)]
-        return names
+            return set()
+        names = [api.name for api in self.code_analyzer.get_public_apis(module.__name__)]
+        if isinstance(members, list):
+            names = [name for name in names if name in members]
+        elif members is not True:
+            filters = ref.options.get("filters", DEFAULT_FILTERS)
+            patterns = [f for f in filters or [] if isinstance(f, str)]
+            if isinstance(filters, str):  # "public": names are already public
+                patterns = []
+            has_all = hasattr(module, "__all__")
+            names = [
+                name
+                for name in names
+                if _has_docstring(getattr(module, name))
+                and _keep_member(name, patterns)
+                and (
+                    has_all
+                    or getattr(getattr(module, name), "__module__", None)
+                    == module.__name__
+                )
+            ]
+        keys = (self.code_analyzer.get_canonical_key(module.__name__, n) for n in names)
+        return {key for key in keys if key is not None}
 
     def check_api(self, api: SignatureInfo, report: DriftReport) -> None:
         """Append undocumented API to report.missing_in_docs."""
         if self.ignore_pulser_reexports and api.name in PULSER_REEXPORTS:
             return
-        if not _is_api_documented(api, self.documented, self.doc_names):
+        if _is_api_documented(api, self.documented, self.doc_names):
+            return
+        key = self.code_analyzer.get_canonical_key(api.module, api.name)
+        if key not in self.block_members:
             report.missing_in_docs.append(f"{api.module}.{api.name}")

@@ -203,8 +203,10 @@ class MarkdownParser:
     def _block_options(block_line: str, following: list[str]) -> dict[str, Any]:
         """Parse the `options:` mapping of a mkdocstrings block.
 
-        The block's YAML body is the run of lines after the `:::` line that are
-        blank or indented deeper than it.
+        Like mkdocstrings, the block's YAML body is the run of lines directly
+        after the `:::` line, up to the first blank or non-deeper-indented one.
+        A body separated from `:::` by blank lines is accepted when it starts
+        with `handler:` or `options:`.
 
         Args:
             block_line: The `::: identifier` line.
@@ -214,12 +216,20 @@ class MarkdownParser:
             The options mapping, empty if absent or not valid YAML.
         """
         indent = len(block_line) - len(block_line.lstrip())
+        start = 0
+        if following and not following[0].strip():
+            while start < len(following) and not following[start].strip():
+                start += 1
+            if not following[start:] or not following[start].strip().startswith(
+                ("handler:", "options:")
+            ):
+                return {}
         body: list[str] = []
-        for line in following:
-            if line.strip() and len(line) - len(line.lstrip()) <= indent:
+        for line in following[start:]:
+            if not line.strip() or len(line) - len(line.lstrip()) <= indent:
                 break
             body.append(line)
-        if not any(line.strip() for line in body):
+        if not body:
             return {}
         try:
             import yaml

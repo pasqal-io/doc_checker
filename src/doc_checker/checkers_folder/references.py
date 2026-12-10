@@ -28,7 +28,7 @@ def resolve_reference(reference: str) -> Any:
             for attr in parts[i:]:
                 obj = getattr(obj, attr)
             return obj
-        except (ImportError, AttributeError):
+        except Exception:  # a module may raise anything at import
             continue
     raise ImportError(f"cannot resolve {reference!r}")
 

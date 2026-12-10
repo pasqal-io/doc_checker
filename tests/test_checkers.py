@@ -1027,13 +1027,24 @@ class TestHelperMethods:
 MODULE_BLOCK_PKG = '''
 """Package documented with one module-level block."""
 
-from {name}.types import Documented, NoDocstring, SomeType, helper
+from {name}.types import (
+    Child,
+    Documented,
+    MethodsOnly,
+    NoDocstring,
+    SomeType,
+    _private,
+    helper,
+)
 
 {all_line}
 
 
 def local_function() -> None:
-    """Defined in the package itself."""
+    """Defined in the package itself.
+
+    See [the guide](guide.md).
+    """
 '''
 
 MODULE_BLOCK_TYPES = '''
@@ -1042,6 +1053,15 @@ MODULE_BLOCK_TYPES = '''
 
 class Documented:
     """Has a docstring."""
+
+
+class Child(Documented):
+    pass
+
+
+class MethodsOnly:
+    def method(self) -> None:
+        """Only the method is documented."""
 
 
 class SomeType:
@@ -1054,73 +1074,149 @@ class NoDocstring:
 
 def helper() -> None:
     """A helper."""
+
+
+def _private() -> None:
+    """Private name, exported anyway."""
 '''
 
+MODULE_BLOCK_OTHER = '''
+"""Unrelated module with a same-named function."""
 
-def _module_block_missing(tmp_path: Path, name: str, block: str, all_: bool = True):
-    """Build package `name` (unique per test: sys.modules caches) and run coverage."""
-    pkg = tmp_path / name
-    (pkg / "types").mkdir(parents=True)
-    exported = ["Documented", "NoDocstring", "SomeType", "helper", "local_function"]
-    all_line = f"__all__ = {exported!r}" if all_ else ""
-    (pkg / "__init__.py").write_text(
-        MODULE_BLOCK_PKG.format(name=name, all_line=all_line)
-    )
-    (pkg / "types" / "__init__.py").write_text(MODULE_BLOCK_TYPES)
-    (tmp_path / "docs").mkdir()
-    (tmp_path / "docs" / "api.md").write_text(block.format(name=name))
-    (tmp_path / "mkdocs.yml").write_text("nav:\n  - API: api.md\n")
-    sys.path.insert(0, str(tmp_path))
-    report = DriftDetector(tmp_path, modules=[name]).check_all()
-    return {entry.removeprefix(f"{name}.") for entry in report.missing_in_docs}
+
+def helper() -> None:
+    """Not the helper of the types module."""
+'''
+
+EXPORTED = [
+    "Child",
+    "Documented",
+    "MethodsOnly",
+    "NoDocstring",
+    "SomeType",
+    "_private",
+    "helper",
+    "local_function",
+]
+
+
+@pytest.fixture
+def block_project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Return run(name, block, all_=True) -> (missing names, report).
+
+    Builds package `name` (unique per test: sys.modules caches imports) with
+    docs/api/page.md holding `block`, then runs the basic checks.
+    """
+    monkeypatch.syspath_prepend(str(tmp_path))
+
+    def run(name: str, block: str, all_: bool = True):
+        pkg = tmp_path / name
+        (pkg / "types").mkdir(parents=True)
+        all_line = f"__all__ = {EXPORTED!r}" if all_ else ""
+        (pkg / "__init__.py").write_text(
+            MODULE_BLOCK_PKG.format(name=name, all_line=all_line)
+        )
+        (pkg / "types" / "__init__.py").write_text(MODULE_BLOCK_TYPES)
+        (pkg / "other").mkdir()  # discovery walks subpackages only
+        (pkg / "other" / "__init__.py").write_text(MODULE_BLOCK_OTHER)
+        api_dir = tmp_path / "docs" / "api"
+        api_dir.mkdir(parents=True)
+        (api_dir / "page.md").write_text(block.format(name=name))
+        (api_dir / "guide.md").write_text("# Guide")
+        (tmp_path / "mkdocs.yml").write_text("nav:\n  - API: api/page.md\n")
+        report = DriftDetector(tmp_path, modules=[name]).check_all()
+        missing = {e.removeprefix(f"{name}.") for e in report.missing_in_docs}
+        return missing, report
+
+    return run
 
 
 class TestModuleLevelBlocks:
     """A ::: block on a module documents that module's public members (#24)."""
 
-    def test_module_block_covers_members_and_reexport_paths(self, tmp_path: Path):
-        missing = _module_block_missing(tmp_path, "blk_plain", "::: {name}\n")
+    def test_module_block_covers_members_and_reexport_paths(self, block_project):
+        missing, _ = block_project("blk_plain", "::: {name}\n")
 
-        # no docstring -> mkdocstrings renders nothing for it
-        assert missing == {"NoDocstring", "types.NoDocstring"}
+        # Not rendered by mkdocstrings: no own docstring (Child only inherits
+        # one), or hidden by the default "!^_[^_]" filter. other.helper is a
+        # different object from the rendered helper.
+        assert missing == {
+            "NoDocstring",
+            "types.NoDocstring",
+            "Child",
+            "types.Child",
+            "_private",
+            "other.helper",
+        }
 
-    def test_members_false_covers_nothing(self, tmp_path: Path):
+    def test_members_false_covers_nothing(self, block_project):
         block = "::: {name}\n    options:\n      members: false\n"
-        missing = _module_block_missing(tmp_path, "blk_off", block)
+        missing, _ = block_project("blk_off", block)
 
         assert {"Documented", "helper", "local_function"} <= missing
 
-    def test_explicit_members_list(self, tmp_path: Path):
-        block = "::: {name}\n    options:\n      members:\n        - helper\n"
-        missing = _module_block_missing(tmp_path, "blk_list", block)
+    def test_members_true_skips_docstring_and_filters(self, block_project):
+        block = "::: {name}\n    options:\n      members: true\n"
+        missing, _ = block_project("blk_true", block)
 
-        assert "helper" not in missing
+        assert missing == {"other.helper"}
+
+    def test_explicit_members_list(self, block_project):
+        block = "::: {name}\n    options:\n      members: [helper, NoDocstring]\n"
+        missing, _ = block_project("blk_list", block)
+
+        # listed members are rendered even without a docstring
+        assert not {"helper", "NoDocstring"} & missing
         assert {"Documented", "local_function"} <= missing
 
-    def test_filters_exclude_members(self, tmp_path: Path):
+    def test_explicit_members_list_without_all(self, block_project):
+        block = "::: {name}\n    options:\n      members: [Documented]\n"
+        missing, _ = block_project("blk_list_noall", block, all_=False)
+
+        assert "Documented" not in missing
+
+    def test_filters_exclude_members(self, block_project):
         block = '::: {name}\n    options:\n      filters:\n        - "!Type$"\n'
-        missing = _module_block_missing(tmp_path, "blk_filter", block)
+        missing, _ = block_project("blk_filter", block)
+
+        assert "SomeType" in missing
+        assert "Documented" not in missing
+        assert "_private" not in missing  # block filters replace the default
+
+    def test_invalid_filter_regex_is_skipped(self, block_project):
+        block = '::: {name}\n    options:\n      filters: ["![", "!Type$"]\n'
+        missing, _ = block_project("blk_badre", block)
 
         assert "SomeType" in missing
         assert "Documented" not in missing
 
-    def test_without_all_imported_members_are_not_covered(self, tmp_path: Path):
-        missing = _module_block_missing(tmp_path, "blk_noall", "::: {name}\n", False)
+    def test_without_all_imported_members_are_not_covered(self, block_project):
+        missing, _ = block_project("blk_noall", "::: {name}\n", all_=False)
 
         # mkdocstrings does not render imported names unless __all__ lists them
         assert "local_function" not in missing
         assert "Documented" in missing
 
-    def test_block_on_module_alias(self, tmp_path: Path):
-        # `pkg.types` reached through the attribute path, plus a block below it
-        block = "::: {name}.types\n\nSome prose.\n"
-        missing = _module_block_missing(tmp_path, "blk_alias", block)
+    def test_block_on_submodule(self, block_project):
+        missing, _ = block_project("blk_sub", "::: {name}.types\n\nSome prose.\n")
 
-        assert "types.Documented" not in missing
+        assert not {"types.Documented", "Documented", "MethodsOnly"} & missing
         assert "local_function" in missing
 
-    def test_explicit_reference_still_works(self, tmp_path: Path):
-        missing = _module_block_missing(tmp_path, "blk_explicit", "::: {name}.helper\n")
+    def test_explicit_reference_still_works(self, block_project):
+        missing, _ = block_project("blk_explicit", "::: {name}.helper\n")
 
         assert "helper" not in missing
         assert "Documented" in missing
+
+    def test_docstring_links_resolve_from_block_page(self, block_project):
+        _, report = block_project("blk_links", "::: {name}\n")
+
+        # guide.md sits next to docs/api/page.md, which renders local_function
+        assert report.broken_local_links == []
+
+    def test_unimportable_reference_is_reported_not_raised(self, block_project):
+        (Path(sys.path[0]) / "blk_boom.py").write_text("raise RuntimeError('boom')\n")
+        _, report = block_project("blk_raise", "::: {name}\n\n::: blk_boom\n")
+
+        assert any("blk_boom" in ref for ref in report.broken_references)
