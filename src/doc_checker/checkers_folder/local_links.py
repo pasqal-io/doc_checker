@@ -44,7 +44,7 @@ class LocalLinksChecker(DocArtifactChecker):
             try:
                 if str(resolved.relative_to(self.root_path / "docs")) not in self.nav:
                     report.broken_local_links.append(
-                        self._broken(link, link.path, ".py file not in mkdocs nav")
+                        self._broken(link, link.path, ".py file not in nav")
                     )
             except ValueError:
                 pass
