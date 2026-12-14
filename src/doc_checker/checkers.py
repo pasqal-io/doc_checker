@@ -19,8 +19,10 @@ from doc_checker.checkers_folder.nav_paths import NavPathsChecker
 from doc_checker.checkers_folder.quality import LLMQualityChecker
 from doc_checker.checkers_folder.references import ReferencesChecker
 from doc_checker.constants import (
+    CONFIG_FILES,
     DEFAULT_MODELS,
     DEFAULT_QUALITY_JOBS,
+    NAV_SKIPPED,
     SEVERITY_RANK,
     VALID_EFFORTS,
 )
@@ -48,7 +50,8 @@ class DriftDetector:
         """Initialize detector with project root and target modules.
 
         Args:
-            root_path: Project root containing docs/ and mkdocs.yml.
+            root_path: Project root containing docs/ and the config file
+                (first of CONFIG_FILES that exists).
             modules: Python module names to scan for public APIs.
             ignore_pulser_reexports: Skip PULSER_REEXPORTS names in coverage check.
             ignore_submodules: Submodule prefixes to exclude from analysis.
@@ -59,7 +62,11 @@ class DriftDetector:
         self.ignore_submodules: set[str] = set(ignore_submodules or [])
         self.code_analyzer = CodeAnalyzer(root_path)
         self.md_parser = MarkdownParser(root_path / "docs")
-        self.yaml_parser = YamlParser(root_path / "mkdocs.yml", root_path / "docs")
+        config_path = next(
+            (root_path / name for name in CONFIG_FILES if (root_path / name).exists()),
+            root_path / CONFIG_FILES[0],
+        )
+        self.yaml_parser = YamlParser(config_path, root_path / "docs")
         self.link_checker = LinkChecker()
 
     @staticmethod
@@ -129,7 +136,7 @@ class DriftDetector:
         """Run all enabled checks and return a DriftReport.
 
         Basic checks (unless skip_basic_checks): API coverage, broken refs,
-        param docs, local links, mkdocs nav paths. Optional: external link
+        param docs, local links, nav paths. Optional: external link
         validation, LLM-based docstring quality.
 
         Args:
@@ -171,6 +178,11 @@ class DriftDetector:
         self._warn_unmatched_ignores(report)
         checkers: list[Checker] = []
         if not skip_basic_checks:
+            if not self.yaml_parser.mkdocs_path.exists():
+                report.warnings.append(
+                    f"none of {', '.join(CONFIG_FILES)} found in {self.root_path}; "
+                    f"{NAV_SKIPPED}"
+                )
             checkers += [
                 ApiCoverageChecker(
                     self.code_analyzer,

@@ -24,7 +24,7 @@ def main() -> int:
     parser.add_argument(
         "--check-basic",
         action="store_true",
-        help="Run basic checks (API coverage, references, params, local links, mkdocs)",
+        help="Run basic checks (API coverage, references, params, local links, nav)",
     )
     parser.add_argument(
         "--check-external-links",

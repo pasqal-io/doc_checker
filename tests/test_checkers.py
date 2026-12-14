@@ -279,6 +279,81 @@ class TestDriftDetector:
         assert len(report.broken_mkdocs_paths) == 1
         assert "missing.md" in report.broken_mkdocs_paths[0]["path"]
 
+    def test_properdocs_yml_fallback(self, test_project: Path):
+        config = test_project / "mkdocs.yml"
+        config.write_text(config.read_text() + "  - Missing: missing.md\n")
+        config.rename(test_project / "properdocs.yml")
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert report.broken_mkdocs_paths == [
+            {"path": "missing.md", "location": "properdocs.yml"}
+        ]
+        assert not any("nav checks skipped" in w for w in report.warnings)
+
+    def test_properdocs_yml_wins_over_mkdocs_yml(self, test_project: Path):
+        # same precedence as ProperDocs itself
+        (test_project / "properdocs.yml").write_text("nav:\n  - Missing: missing.md\n")
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert report.broken_mkdocs_paths == [
+            {"path": "missing.md", "location": "properdocs.yml"}
+        ]
+
+    def test_yaml_extension_found(self, test_project: Path):
+        (test_project / "mkdocs.yml").rename(test_project / "mkdocs.yaml")
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert not any("nav checks skipped" in w for w in report.warnings)
+
+    def test_missing_config_warns(self, test_project: Path):
+        (test_project / "mkdocs.yml").unlink()
+        detector = DriftDetector(test_project, modules=["test_pkg"])
+
+        report = detector.check_all()
+        assert any("nav checks skipped" in w for w in report.warnings)
+
+        # nav checks are not part of a links/quality-only run: no warning
+        report = detector.check_all(skip_basic_checks=True)
+        assert not any("nav checks skipped" in w for w in report.warnings)
+
+    def test_unparseable_config_warns(self, test_project: Path, capsys):
+        (test_project / "mkdocs.yml").write_text("nav: [unclosed\n")
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert any(
+            "could not parse mkdocs.yml" in w and "nav checks skipped" in w
+            for w in report.warnings
+        )
+        assert capsys.readouterr().out == ""  # stdout may carry --json
+
+    def test_custom_yaml_tags_do_not_skip_nav(self, test_project: Path):
+        (test_project / "mkdocs.yml").write_text(
+            "site_url: !ENV [SITE_URL, 'x']\n"
+            "markdown_extensions:\n"
+            "  - pymdownx.emoji:\n"
+            "      emoji_index: !!python/name:material.extensions.emoji.twemoji\n"
+            "nav:\n  - Missing: missing.md\n"
+        )
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert report.broken_mkdocs_paths == [
+            {"path": "missing.md", "location": "mkdocs.yml"}
+        ]
+        assert not any("could not parse" in w for w in report.warnings)
+
+    def test_empty_config_is_not_an_error(self, test_project: Path):
+        (test_project / "mkdocs.yml").write_text("")
+
+        report = DriftDetector(test_project, modules=["test_pkg"]).check_all()
+
+        assert report.broken_mkdocs_paths == []
+        assert not any("could not parse" in w for w in report.warnings)
+
     def test_ignore_pulser_reexports(self, test_project: Path):
         # Create module with Pulser re-export
         module_dir = test_project / "test_pulser"
