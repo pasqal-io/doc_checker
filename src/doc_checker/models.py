@@ -78,11 +78,14 @@ class DocReference:
         reference: The dotted path being documented (e.g., "emu_mps.MPS").
         file_path: Absolute path to the markdown file containing this reference.
         line_number: 1-based line number where the reference appears.
+        options: The block's `options:` mapping (e.g. members, filters), empty
+            when the block has none.
     """
 
     reference: str
     file_path: Path
     line_number: int
+    options: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
