@@ -19,10 +19,10 @@ Check documentation drift: broken links, undocumented APIs, invalid references.
 
 ```bash
 # From GitHub
-pip install git+https://github.com/murogrande/doc_checker.git
+pip install git+https://github.com/pasqal-io/doc_checker.git
 
 # Or clone and install
-git clone https://github.com/murogrande/doc_checker.git
+git clone https://github.com/pasqal-io/doc_checker.git
 cd doc_checker
 pip install -e .
 
@@ -138,7 +138,7 @@ times and combine the results rather than trusting one run to be complete.
 Add to your `.pre-commit-config.yaml`:
 
 ```yaml
-- repo: https://github.com/murogrande/doc_checker
+- repo: https://github.com/pasqal-io/doc_checker
   rev: main  # use a tag for stable usage
   hooks:
     # Basic checks: API coverage, broken refs, params, local links, mkdocs nav
@@ -209,3 +209,11 @@ Undocumented parameters (1):
 
 ============================================================
 ```
+
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Released under the Pasqal open-source software license (MIT-derived). See [LICENSE](LICENSE).
