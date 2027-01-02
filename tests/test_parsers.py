@@ -67,6 +67,33 @@ class TestMarkdownParser:
         }
         assert len(links) == 3
 
+    def test_find_external_links_bibtex_url(self, tmp_docs: Path):
+        md_file = tmp_docs / "bibtex.md"
+        md_file.write_text("url = {https://arxiv.org/abs/2001.1234},\n")
+
+        parser = MarkdownParser(tmp_docs)
+        links = parser.find_external_links()
+
+        assert [link.url for link in links] == ["https://arxiv.org/abs/2001.1234"]
+
+    def test_find_external_links_html_list_url(self, tmp_docs: Path):
+        md_file = tmp_docs / "html_list.md"
+        md_file.write_text("<li>https://example.com/docs</li>\n")
+
+        parser = MarkdownParser(tmp_docs)
+        links = parser.find_external_links()
+
+        assert [link.url for link in links] == ["https://example.com/docs"]
+
+    def test_find_external_links_markdown_title_with_angle_brackets(self, tmp_docs: Path):
+        md_file = tmp_docs / "titled_link.md"
+        md_file.write_text('[a](https://example.com/x "see <b>")\n')
+
+        parser = MarkdownParser(tmp_docs)
+        links = parser.find_external_links()
+
+        assert [link.url for link in links] == ["https://example.com/x"]
+
     def test_find_external_links_notebook(self, sample_notebook: Path, tmp_docs: Path):
         parser = MarkdownParser(tmp_docs)
         links = parser.find_external_links()
