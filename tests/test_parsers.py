@@ -29,6 +29,71 @@ class TestMarkdownParser:
         assert "https://github.com/pasqal-io" in urls
         assert len(links) == 2
 
+    def test_find_external_links_skips_placeholder_urls(self, tmp_docs: Path):
+        md_file = tmp_docs / "placeholders.md"
+        md_file.write_text(
+            "# Installation\n\n"
+            "```bash\n"
+            "git clone https://github.com/<your username>/some-repo.git\n"
+            "```\n\n"
+            "Bare template: https://example.org/{version}/x\n"
+            "Markdown template: [docs](https://example.com/{version}/guide)\n"
+            "Angle-bracket markdown template: [repo](https://github.com/<org>/repo)\n"
+            "Real link: https://example.com/docs\n"
+        )
+
+        parser = MarkdownParser(tmp_docs)
+        links = parser.find_external_links()
+
+        assert [link.url for link in links] == ["https://example.com/docs"]
+
+    def test_find_external_links_preserves_normal_urls(self, tmp_docs: Path):
+        md_file = tmp_docs / "normal_urls.md"
+        md_file.write_text(
+            "# Links\n\n"
+            "See [API guide](https://example.com/v1/api?q=search&page=2#section)\n"
+            "Bare URL: https://docs.python.org/3/library/re.html\n"
+            "Autolink: <https://example.org/autolink>\n"
+        )
+
+        parser = MarkdownParser(tmp_docs)
+        links = parser.find_external_links()
+
+        urls = {link.url for link in links}
+        assert urls == {
+            "https://example.com/v1/api?q=search&page=2#section",
+            "https://docs.python.org/3/library/re.html",
+            "https://example.org/autolink",
+        }
+        assert len(links) == 3
+
+    def test_find_external_links_bibtex_url(self, tmp_docs: Path):
+        md_file = tmp_docs / "bibtex.md"
+        md_file.write_text("url = {https://arxiv.org/abs/2001.1234},\n")
+
+        parser = MarkdownParser(tmp_docs)
+        links = parser.find_external_links()
+
+        assert [link.url for link in links] == ["https://arxiv.org/abs/2001.1234"]
+
+    def test_find_external_links_html_list_url(self, tmp_docs: Path):
+        md_file = tmp_docs / "html_list.md"
+        md_file.write_text("<li>https://example.com/docs</li>\n")
+
+        parser = MarkdownParser(tmp_docs)
+        links = parser.find_external_links()
+
+        assert [link.url for link in links] == ["https://example.com/docs"]
+
+    def test_find_external_links_markdown_title_with_angle_brackets(self, tmp_docs: Path):
+        md_file = tmp_docs / "titled_link.md"
+        md_file.write_text('[a](https://example.com/x "see <b>")\n')
+
+        parser = MarkdownParser(tmp_docs)
+        links = parser.find_external_links()
+
+        assert [link.url for link in links] == ["https://example.com/x"]
+
     def test_find_external_links_notebook(self, sample_notebook: Path, tmp_docs: Path):
         parser = MarkdownParser(tmp_docs)
         links = parser.find_external_links()

@@ -34,6 +34,8 @@ class MarkdownParser:
     )
     # Regex: bare URL not preceded by ( or [ (avoids matching inside markdown links)
     BARE_URL_PATTERN = re.compile(r"(?<![(\[])(https?://[^\s\)>\]\"']+)")
+    # Regex: template/placeholder characters in example URLs (e.g. <user>, {version})
+    PLACEHOLDER_PATTERN = re.compile(r"[<>{}]")
 
     # Supported local file extensions for link detection
     _FILE_EXTENSIONS = r"\.py|\.ipynb|\.md|\.txt|\.yml|\.yaml|\.json|\.toml"
@@ -247,6 +249,7 @@ class MarkdownParser:
 
         Finds both markdown links and bare URLs. Deduplicates URLs that appear
         as both formats on the same line (markdown link takes precedence).
+        Skips URLs containing template/placeholder characters (<, >, {, }).
 
         Args:
             text: Line or cell text to scan.
@@ -256,6 +259,10 @@ class MarkdownParser:
         seen_urls: set[str] = set()
         for match in self.MARKDOWN_LINK_PATTERN.finditer(text):
             link_text, url = match.groups()
+            # Drop an optional link title: [text](url "title")
+            url = url.split()[0]
+            if self.PLACEHOLDER_PATTERN.search(url):
+                continue
             self._external_cache.append(  # type: ignore[union-attr]
                 ExternalLink(
                     url=url, text=link_text, file_path=file_path, line_number=line_num
@@ -264,6 +271,12 @@ class MarkdownParser:
             seen_urls.add(url)
         for match in self.BARE_URL_PATTERN.finditer(text):
             url = match.group(0)
+            # Trim trailing markup the regex swept in, e.g. the "},"
+            # closing a BibTeX field or a "</li>" closing tag, so real
+            # links are not mistaken for placeholders.
+            url = url.split("</")[0].rstrip("},")
+            if self.PLACEHOLDER_PATTERN.search(url):
+                continue
             if url not in seen_urls:
                 self._external_cache.append(  # type: ignore[union-attr]
                     ExternalLink(
