@@ -89,7 +89,8 @@ class CodeAnalyzer:
         """Extract public APIs from a module and all its submodules.
 
         Uses pkgutil.walk_packages() to discover submodules, then
-        calls get_public_apis() on each. Results are cached.
+        calls get_public_apis() on public packages below the requested
+        module. Results are cached.
 
         Args:
             module_name: Top-level module name (e.g. "emu_mps").
@@ -138,6 +139,11 @@ class CodeAnalyzer:
                     skipped = True
                     break
             if skipped:
+                continue
+
+            # Match explicit ignores first so existing exclusions still count.
+            relative = submod_name.removeprefix(module_name + ".")
+            if any(part.startswith("_") for part in relative.split(".")):
                 continue
 
             sub_apis = self.get_public_apis(submod_name)
