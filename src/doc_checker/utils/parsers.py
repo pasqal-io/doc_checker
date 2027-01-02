@@ -216,6 +216,8 @@ class MarkdownParser:
         seen_urls: set[str] = set()
         for match in self.MARKDOWN_LINK_PATTERN.finditer(text):
             link_text, url = match.groups()
+            # Drop an optional link title: [text](url "title")
+            url = url.split()[0]
             if self.PLACEHOLDER_PATTERN.search(url):
                 continue
             self._external_cache.append(  # type: ignore[union-attr]
@@ -226,6 +228,10 @@ class MarkdownParser:
             seen_urls.add(url)
         for match in self.BARE_URL_PATTERN.finditer(text):
             url = match.group(0)
+            # Trim trailing markup the regex swept in, e.g. the "},"
+            # closing a BibTeX field or a "</li>" closing tag, so real
+            # links are not mistaken for placeholders.
+            url = url.split("</")[0].rstrip("},")
             if self.PLACEHOLDER_PATTERN.search(url):
                 continue
             if url not in seen_urls:
